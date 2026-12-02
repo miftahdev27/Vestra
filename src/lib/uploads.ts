@@ -7,7 +7,7 @@ import { db } from "@/db";
 import { media } from "@/db/schema";
 import { UPLOAD_DIR } from "./config";
 import { loadSharp } from "./sharp";
-import { ephemeralFs, putObject, s3Config } from "./storage";
+import { credentialSourceLabel, ephemeralFs, putObject, s3Config } from "./storage";
 
 export const ALLOWED = ["image/jpeg", "image/png", "image/webp"];
 export const MAX_BYTES = 5 * 1024 * 1024;
@@ -20,7 +20,7 @@ async function store(key: string, body: Buffer, contentType: string) {
     return await putObject(key, body, contentType);
   } catch (e) {
     const cfg = s3Config();
-    throw new Error(`Bucket upload failed (bucket "${cfg?.bucket}" at ${cfg?.endpoint || "the AWS default endpoint — is S3_ENDPOINT set?"}, key from ${cfg?.keySource}): ${(e as Error).message}`);
+    throw new Error(`Bucket upload failed (bucket "${cfg?.bucket}" at ${cfg?.endpoint || "the AWS default endpoint — is S3_ENDPOINT set?"}, key from ${credentialSourceLabel() || cfg?.keySource}): ${(e as Error).message}`);
   }
 }
 
