@@ -20,7 +20,7 @@ async function store(key: string, body: Buffer, contentType: string) {
     return await putObject(key, body, contentType);
   } catch (e) {
     const cfg = s3Config();
-    throw new Error(`Bucket upload failed (bucket "${cfg?.bucket}" at ${cfg?.endpoint || "the AWS default endpoint — is S3_ENDPOINT set?"}): ${(e as Error).message}`);
+    throw new Error(`Bucket upload failed (bucket "${cfg?.bucket}" at ${cfg?.endpoint || "the AWS default endpoint — is S3_ENDPOINT set?"}, key from ${cfg?.keySource}): ${(e as Error).message}`);
   }
 }
 

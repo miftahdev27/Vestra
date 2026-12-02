@@ -21,6 +21,8 @@ export type S3Config = {
   publicUrl: string | null;
   /** Folder inside the bucket, no leading/trailing slash. */
   prefix: string;
+  /** Env var the access key came from, so a rejected credential can be traced without the values. */
+  keySource: string;
   credentials: { accessKeyId: string; secretAccessKey: string };
 };
 
@@ -33,6 +35,7 @@ export function s3Config(): S3Config | null {
   const bucket = env("S3_BUCKET");
   const accessKeyId = env("S3_ACCESS_KEY_ID") || env("AWS_ACCESS_KEY_ID");
   const secretAccessKey = env("S3_SECRET_ACCESS_KEY") || env("AWS_SECRET_ACCESS_KEY");
+  const keySource = env("S3_ACCESS_KEY_ID") ? "S3_ACCESS_KEY_ID" : "AWS_ACCESS_KEY_ID";
   if (!bucket || !accessKeyId || !secretAccessKey) return null;
 
   const endpoint = clean(env("S3_ENDPOINT") || env("AWS_ENDPOINT_URL_S3")) || undefined;
@@ -49,6 +52,7 @@ export function s3Config(): S3Config | null {
     forcePathStyle,
     publicUrl,
     prefix,
+    keySource,
     credentials: { accessKeyId, secretAccessKey },
   };
 }
