@@ -87,21 +87,52 @@ export function ConfirmHost() {
     </div>, document.body);
 }
 
+/** A serverless request body is capped (4.5 MB on Vercel), so big phone photos are shrunk here. */
+const UPLOAD_MAX_BYTES = 3.5 * 1024 * 1024;
+
+/** Browser-side downscale to 2000px WebP for images too large for one upload request. */
+async function fitForUpload(file: File): Promise<File> {
+  if (file.size <= UPLOAD_MAX_BYTES || typeof document === "undefined") return file;
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, 2000 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return file;
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/webp", 0.85));
+    if (!blob || blob.size >= file.size) return file;
+    return new File([blob], `${file.name.replace(/\.[^.]+$/, "")}.webp`, { type: "image/webp" });
+  } catch {
+    return file;
+  }
+}
+
 export async function uploadFiles(files: File[]): Promise<{ url: string; thumb: string; name: string }[]> {
   const ok = files.filter((f) => { if (!["image/jpeg", "image/png", "image/webp"].includes(f.type)) { toast.error(`${f.name}: JPG, PNG or WebP only`); return false; } if (f.size > 5 * 1024 * 1024) { toast.error(`${f.name}: max 5 MB`); return false; } return true; });
   if (!ok.length) return [];
-  const fd = new FormData(); ok.forEach((f) => fd.append("files", f));
-  // Never fail silently: an expired session, an oversized request or an image sharp cannot decode
-  // must say so — otherwise the upload just looks like it vanished.
-  let json: { files?: { url: string; thumb: string; name: string }[]; errors?: string[]; error?: string };
-  try {
-    const res = await fetch("/api/admin/upload", { method: "POST", body: fd });
-    json = await res.json().catch(() => ({ error: `Upload failed (${res.status})` }));
-    if (!res.ok && !json.errors?.length && !json.files?.length) json.error ||= `Upload failed (${res.status})`;
-  } catch { json = { error: "Upload failed — check your connection" }; }
-  if (json.error) { toast.error(json.error); return []; }
-  (json.errors || []).forEach((e: string) => toast.error(e));
-  return json.files || [];
+  const saved: { url: string; thumb: string; name: string }[] = [];
+  // One request per image: a batch of photos would otherwise exceed the request body limit and the
+  // host would reject the whole thing (what showed up as an error while uploading from the admin panel).
+  for (const file of ok) {
+    const fd = new FormData();
+    fd.append("files", await fitForUpload(file));
+    // Never fail silently: an expired session, an oversized request or an image sharp cannot decode
+    // must say so — otherwise the upload just looks like it vanished.
+    let json: { files?: { url: string; thumb: string; name: string }[]; errors?: string[]; error?: string };
+    try {
+      const res = await fetch("/api/admin/upload", { method: "POST", body: fd });
+      json = await res.json().catch(() => ({ error: `Upload failed (${res.status})` }));
+      if (!res.ok && !json.errors?.length && !json.files?.length) json.error ||= `Upload failed (${res.status})`;
+    } catch { json = { error: "Upload failed — check your connection" }; }
+    if (json.error) { toast.error(json.error); continue; }
+    (json.errors || []).forEach((e: string) => toast.error(e));
+    saved.push(...(json.files || []));
+  }
+  return saved;
 }
 export function Dropzone({ onFiles, label, compact }: { onFiles: (f: File[]) => Promise<void> | void; label: string; compact?: boolean }) {
   const ref = useRef<HTMLInputElement>(null);
