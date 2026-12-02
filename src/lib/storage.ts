@@ -24,7 +24,8 @@ export type S3Config = {
   credentials: { accessKeyId: string; secretAccessKey: string };
 };
 
-const env = (key: string) => (process.env[key] || "").trim();
+/** Reads an env value, tolerating the quotes some dashboards keep when a value is pasted. */
+const env = (key: string) => (process.env[key] || "").trim().replace(/^["']([\s\S]*)["']$/, "$1").trim();
 const clean = (v?: string) => (v || "").trim().replace(/\/+$/, "");
 
 /** Returns the bucket config, or null when object storage is not set up. */
