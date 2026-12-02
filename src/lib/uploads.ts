@@ -14,6 +14,16 @@ export const MAX_BYTES = 5 * 1024 * 1024;
 
 const extFor = (type: string) => (type === "image/png" ? "png" : type === "image/jpeg" ? "jpg" : "webp");
 
+/** Names the bucket and endpoint in a failure, so a broken deployment is diagnosable from the admin panel. */
+async function store(key: string, body: Buffer, contentType: string) {
+  try {
+    return await putObject(key, body, contentType);
+  } catch (e) {
+    const cfg = s3Config();
+    throw new Error(`Bucket upload failed (bucket "${cfg?.bucket}" at ${cfg?.endpoint || "the AWS default endpoint — is S3_ENDPOINT set?"}): ${(e as Error).message}`);
+  }
+}
+
 export async function saveImage(file: File) {
   if (!ALLOWED.includes(file.type)) throw new Error(`${file.name}: only JPG, PNG or WebP allowed`);
   if (file.size > MAX_BYTES) throw new Error(`${file.name}: larger than 5 MB`);
@@ -51,8 +61,8 @@ export async function saveImage(file: File) {
   let url: string;
   let thumbUrl: string;
   if (s3Config()) {
-    url = await putObject(`${sub}/${base}.${ext}`, out, contentType);
-    thumbUrl = thumb ? await putObject(`${sub}/${base}-thumb.webp`, thumb, "image/webp") : url;
+    url = await store(`${sub}/${base}.${ext}`, out, contentType);
+    thumbUrl = thumb ? await store(`${sub}/${base}-thumb.webp`, thumb, "image/webp") : url;
   } else {
     // Vercel/Lambda disk is ephemeral and read-only outside /tmp: an upload written there would
     // vanish and the URL would 404, so say it plainly instead of saving a broken image.
