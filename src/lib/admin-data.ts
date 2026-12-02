@@ -5,7 +5,8 @@ import type { ProductInput } from "@/app/admin/actions";
 /** Loads everything the product form needs. */
 export async function productFormData(id?: number) {
   const [cats, cols] = await Promise.all([db.select().from(s.categories).orderBy(asc(s.categories.position)), db.select().from(s.collections).orderBy(asc(s.collections.position))]);
-  let initial: ProductInput = { slug: "", nameEn: "", nameBn: "", shortEn: "", shortBn: "", descEn: "", descBn: "", careEn: "", careBn: "", categoryId: cats[0]?.id ?? null, collectionId: null, price: 0, oldPrice: null, sku: "", tags: "", status: "draft", featured: false, isNew: true, bestseller: false, colors: [], images: [], variants: ["S", "M", "L", "XL", "2XL"].map((size) => ({ size, stock: 10 })) };
+  // A new product goes live when saved; pick "draft" in the form to keep it off the site.
+  let initial: ProductInput = { slug: "", nameEn: "", nameBn: "", shortEn: "", shortBn: "", descEn: "", descBn: "", careEn: "", careBn: "", categoryId: cats[0]?.id ?? null, collectionId: null, price: 0, oldPrice: null, sku: "", tags: "", status: "active", featured: false, isNew: true, bestseller: false, colors: [], images: [], variants: ["S", "M", "L", "XL", "2XL"].map((size) => ({ size, stock: 10 })) };
   if (id) {
     const [p] = await db.select().from(s.products).where(eq(s.products.id, id));
     if (!p) return null;

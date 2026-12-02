@@ -305,6 +305,10 @@ export async function deleteMedia(id: number): Promise<R> {
     await requireAdmin();
     const [m] = await db.select().from(s.media).where(eq(s.media.id, id));
     if (!m) throw new Error("Not found");
+    // A file a product still shows is part of a live product page; deleting it would leave a broken
+    // image on the site, so it has to be removed from the product first.
+    const used = await db.select({ name: s.products.nameEn }).from(s.productImages).innerJoin(s.products, eq(s.products.id, s.productImages.productId)).where(eq(s.productImages.url, m.url));
+    if (used.length) throw new Error(`Used by ${[...new Set(used.map((u) => u.name))].join(", ")} — remove it from the product first`);
     for (const u of [m.url, m.thumb]) {
       if (u.startsWith("/uploads/")) await unlink(path.resolve(UPLOAD_DIR, u.replace("/uploads/", ""))).catch(() => {});
       else await deleteObjectByUrl(u).catch(() => {});

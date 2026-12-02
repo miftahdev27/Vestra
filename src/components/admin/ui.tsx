@@ -91,8 +91,15 @@ export async function uploadFiles(files: File[]): Promise<{ url: string; thumb: 
   const ok = files.filter((f) => { if (!["image/jpeg", "image/png", "image/webp"].includes(f.type)) { toast.error(`${f.name}: JPG, PNG or WebP only`); return false; } if (f.size > 5 * 1024 * 1024) { toast.error(`${f.name}: max 5 MB`); return false; } return true; });
   if (!ok.length) return [];
   const fd = new FormData(); ok.forEach((f) => fd.append("files", f));
-  const res = await fetch("/api/admin/upload", { method: "POST", body: fd });
-  const json = await res.json();
+  // Never fail silently: an expired session, an oversized request or an image sharp cannot decode
+  // must say so — otherwise the upload just looks like it vanished.
+  let json: { files?: { url: string; thumb: string; name: string }[]; errors?: string[]; error?: string };
+  try {
+    const res = await fetch("/api/admin/upload", { method: "POST", body: fd });
+    json = await res.json().catch(() => ({ error: `Upload failed (${res.status})` }));
+    if (!res.ok && !json.errors?.length && !json.files?.length) json.error ||= `Upload failed (${res.status})`;
+  } catch { json = { error: "Upload failed — check your connection" }; }
+  if (json.error) { toast.error(json.error); return []; }
   (json.errors || []).forEach((e: string) => toast.error(e));
   return json.files || [];
 }

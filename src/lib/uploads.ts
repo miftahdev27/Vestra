@@ -1,12 +1,12 @@
 /** Image upload pipeline: validate → sharp resize (max 2000px) → WebP + 400px thumbnail → media table.
- *  Images go to the S3-compatible bucket when S3_* env vars are set, otherwise to UPLOAD_DIR. */
+ *  Images go to the S3-compatible bucket when S3_BUCKET + credentials are set, otherwise to UPLOAD_DIR. */
 import { mkdir, writeFile } from "fs/promises";
 import path from "path";
 import sharp from "sharp";
 import { db } from "@/db";
 import { media } from "@/db/schema";
 import { UPLOAD_DIR } from "./config";
-import { putObject, s3Config } from "./storage";
+import { ephemeralFs, putObject, s3Config } from "./storage";
 export const ALLOWED = ["image/jpeg", "image/png", "image/webp"];
 export const MAX_BYTES = 5 * 1024 * 1024;
 export async function saveImage(file: File) {
@@ -26,6 +26,13 @@ export async function saveImage(file: File) {
     url = await putObject(`${sub}/${base}.webp`, out.data, "image/webp");
     thumbUrl = await putObject(`${sub}/${base}-thumb.webp`, thumb, "image/webp");
   } else {
+    // Vercel/Lambda disk is ephemeral and read-only outside /tmp: an upload written there would
+    // vanish and the URL would 404, so say it plainly instead of saving a broken image.
+    if (ephemeralFs()) {
+      throw new Error(
+        "No image bucket configured on this deployment — set S3_BUCKET with bucket credentials (see README → Object storage), otherwise uploads cannot be stored.",
+      );
+    }
     const dir = path.resolve(UPLOAD_DIR, sub);
     await mkdir(dir, { recursive: true });
     await writeFile(path.join(dir, `${base}.webp`), out.data);

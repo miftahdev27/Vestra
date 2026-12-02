@@ -31,7 +31,7 @@ npm run build && npm start      # production
 | `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` | Bucket credentials |
 | `S3_ENDPOINT` | Service endpoint for non-AWS S3 (leave empty for AWS) |
 | `S3_REGION` | Bucket region (default `auto`) |
-| `S3_PUBLIC_URL` | Public/CDN base URL images are served from (no trailing slash) |
+| `S3_PUBLIC_URL` | Optional public/CDN base URL (no trailing slash). Empty = images streamed at `/media/*` |
 | `S3_PREFIX` | Folder inside the bucket (default `uploads`) |
 | `S3_FORCE_PATH_STYLE` | `true`/`false`; defaults to `true` when `S3_ENDPOINT` is set |
 | `SITE_URL` | Canonical/OG/sitemap base URL |
@@ -40,15 +40,23 @@ npm run build && npm start      # production
 ## Object storage (S3 / R2 / B2 / MinIO)
 
 All admin image uploads — product photos, hanger images, the background remover, media library — go through
-`src/lib/uploads.ts`. If the `S3_BUCKET`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` variables are set, the resized
-WebP (max 2000px) and its 400px thumbnail are uploaded to the bucket and the media row stores the public URL.
-With them unset, the old disk behaviour (`UPLOAD_DIR` + `/uploads/*`) is unchanged, so existing installs keep working.
+`src/lib/uploads.ts`. If `S3_BUCKET` plus an access key/secret are set (the `AWS_ACCESS_KEY_ID`,
+`AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3` and `AWS_REGION` names that Neon object storage injects also work),
+the resized WebP (max 2000px) and its 400px thumbnail are uploaded to the bucket and the media row stores the URL.
+Images are **not** stored in Postgres — only URL, name and dimensions.
 
-- Cloudflare R2: set `S3_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com`, `S3_REGION=auto`, and
-  `S3_PUBLIC_URL=https://pub-xxxx.r2.dev` (or your custom domain). Keep `S3_FORCE_PATH_STYLE=true`.
-- AWS S3: leave `S3_ENDPOINT` empty, set `S3_REGION`, and `S3_PUBLIC_URL=https://<bucket>.s3.<region>.amazonaws.com`
-  (the bucket must allow public reads, or point `S3_PUBLIC_URL` at CloudFront).
-- MinIO: `S3_ENDPOINT=http://host:9000`, path style on, `S3_PUBLIC_URL` = the bucket's public URL.
+- Private bucket (no public access, e.g. Neon object storage): leave `S3_PUBLIC_URL` empty. Uploads are saved as
+  `/media/<key>` and streamed by `src/app/media/[...key]/route.ts` with the server credentials, with a one-year
+  immutable cache header. Nothing in the bucket needs to be public.
+- Public bucket/CDN: set `S3_PUBLIC_URL` and images are linked straight from it.
+- Cloudflare R2: `S3_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com`, `S3_REGION=auto`,
+  `S3_PUBLIC_URL=https://pub-xxxx.r2.dev` (or your custom domain), path style on.
+- AWS S3: leave `S3_ENDPOINT` empty, set `S3_REGION`; the bucket must allow public reads (or use CloudFront) —
+  otherwise skip `S3_PUBLIC_URL` and use the `/media/*` proxy.
+- MinIO: `S3_ENDPOINT=http://host:9000`, path style on.
+- Vercel/Lambda: a bucket is required; without one the upload form reports “No image bucket configured on this
+  deployment” instead of writing to a disk that is wiped after the request.
+- With no bucket at all (local dev, VPS/Docker) uploads keep going to `UPLOAD_DIR` and are served at `/uploads/*`.
 
 The bucket needs `s3:PutObject` and `s3:DeleteObject` for the access key (Delete keeps the media library in sync).
 Backups include the database and settings; image files stay in the bucket, so back those up with your provider's

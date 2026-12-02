@@ -45,6 +45,11 @@ export function ProductView({ p, prev, next }: { p: ProductDetail; prev: PC | nu
   const base = color > 0 && p.gallery[color - 1] ? p.gallery[color - 1] : p.hanger;
   const frontImg = tint(base);
   const backImg = tint(p.back);
+  // Every image uploaded in Admin → Products (front, back, hanger and the extra gallery shots) has to be
+  // reachable here, otherwise a photo added to an existing product would never appear on the site.
+  const shots = [...new Set([tint(p.front), frontImg, backImg, ...p.gallery.map(tint)])].filter(Boolean);
+  const [shot, setShot] = useState<string | null>(null);
+  const shown = shot && shots.includes(shot) ? shot : side === "front" ? frontImg : backImg;
   const doAdd = () => {
     if (!size) return;
     add({ productId: p.id, slug: p.slug, name: p.name, image: p.front, size, color: p.colors[color]?.name || "", price: p.price, max: stock }, qty);
@@ -71,14 +76,20 @@ export function ProductView({ p, prev, next }: { p: ProductDetail; prev: PC | nu
             <HangingGarment>
               {/* Keyed on side + colour so the garment re-mounts with the right image. No AnimatePresence:
                   with mode="wait" the outgoing image could stay mounted and the new colour never appeared. */}
-              <motion.img key={`${side}-${color}-${frontImg}`} src={side === "front" ? frontImg : backImg} alt={`${p.name} — ${side === "front" ? c("product.front") : c("product.back")}`}
+              <motion.img key={`${side}-${color}-${shown}`} src={shown} alt={`${p.name} — ${side === "front" ? c("product.front") : c("product.back")}`}
                 className="garment-shadow" initial={motionOK ? { rotateY: -90, opacity: 0.4 } : false} animate={{ rotateY: 0, opacity: 1 }} transition={{ duration: 0.35, ease: "easeInOut" }} />
             </HangingGarment>
           </div>
           <div className="absolute bottom-4 left-1/2 z-20 flex -translate-x-1/2 rounded-full border border-line bg-bg p-1" role="tablist">
-            {(["front", "back"] as const).map((s) => <button key={s} role="tab" aria-selected={side === s} onClick={() => setSide(s)} className={`label rounded-full px-5 py-2 transition ${side === s ? "bg-ink text-bg" : "text-muted"}`}>{c(`product.${s}`)}</button>)}
+            {(["front", "back"] as const).map((s) => <button key={s} role="tab" aria-selected={side === s} onClick={() => { setSide(s); setShot(null); }} className={`label rounded-full px-5 py-2 transition ${side === s ? "bg-ink text-bg" : "text-muted"}`}>{c(`product.${s}`)}</button>)}
           </div>
         </div>
+        {shots.length > 1 && (
+          <div className="mt-4 flex gap-2 overflow-x-auto pb-1">{shots.map((src) => (
+            <button key={src} type="button" onClick={() => setShot(src)} aria-pressed={shown === src} className={`h-16 w-14 shrink-0 overflow-hidden rounded-[2px] border bg-surface p-1 transition ${shown === src ? "border-ink" : "border-line hover:border-ink"}`}>
+              <img src={src} alt="" className="h-full w-full object-contain" />
+            </button>))}</div>
+        )}
         <div className="mt-4 flex justify-between md:hidden">
           {prev ? <Link href={href(`/product/${prev.slug}`)} className="label flex items-center gap-2"><ArrowLeft size={14} />{c("product.prev")}</Link> : <span />}
           {next && <Link href={href(`/product/${next.slug}`)} className="label flex items-center gap-2">{c("product.next")}<ArrowRight size={14} /></Link>}
@@ -91,7 +102,7 @@ export function ProductView({ p, prev, next }: { p: ProductDetail; prev: PC | nu
         <div className="mt-5"><Price price={p.price} old={p.oldPrice} big /></div>
         <p className="mt-5 leading-relaxed text-muted">{p.short}</p>
         {p.colors.length > 0 && <div className="mt-8"><p className="label mb-3">{c("common.color")}: <span className="text-muted">{p.colors[color]?.name}</span></p>
-          <div className="flex gap-2">{p.colors.map((col, i) => <button key={i} aria-label={col.name} title={col.name} onClick={() => setColor(i)} className={`h-9 w-9 rounded-full border-2 transition ${color === i ? "border-ink ring-2 ring-ink ring-offset-2 ring-offset-bg" : "border-line"}`} style={{ background: col.hex }} />)}</div></div>}
+          <div className="flex gap-2">{p.colors.map((col, i) => <button key={i} aria-label={col.name} title={col.name} onClick={() => { setColor(i); setShot(null); }} className={`h-9 w-9 rounded-full border-2 transition ${color === i ? "border-ink ring-2 ring-ink ring-offset-2 ring-offset-bg" : "border-line"}`} style={{ background: col.hex }} />)}</div></div>}
         <div className="mt-8"><div className="mb-3 flex items-center justify-between"><p className="label">{c("common.size")}</p><button onClick={() => setGuide(true)} className="label flex items-center gap-1 text-muted underline hover:text-ink"><Ruler size={12} />{c("product.sizeGuide")}</button></div>
           <div className="grid grid-cols-5 gap-2">{p.sizes.map((s) => <button key={s.size} disabled={s.stock <= 0} onClick={() => { setSize(s.size); setQty(1); }} aria-pressed={size === s.size}
             className={`relative h-12 border font-mono text-sm transition ${p.sizes.length === 1 ? "col-span-5" : ""} ${size === s.size ? "border-ink bg-ink text-bg" : "border-line hover:border-ink"} disabled:cursor-not-allowed disabled:text-muted disabled:line-through disabled:opacity-40`}>{s.size}</button>)}</div>

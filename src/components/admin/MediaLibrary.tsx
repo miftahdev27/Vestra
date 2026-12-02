@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Copy, Trash2 } from "lucide-react";
 import { useT, PageHeader, Dropzone, uploadFiles, inputCls, confirmDialog, Empty } from "./ui";
+/* confirmDialog is still used for the delete confirmation below. */
 import { renameMedia, deleteMedia } from "@/app/admin/actions";
 
 type M = { id: number; url: string; thumb: string; name: string; size: number; width: number; height: number; createdAt: string; usedIn: string[] };
@@ -29,7 +30,7 @@ export function MediaLibrary({ items }: { items: M[] }) {
           <p className="font-mono text-[11px] text-muted">{sel.width}×{sel.height} · {(sel.size / 1024).toFixed(0)} KB · WebP</p>
           <button className="flex w-full items-center gap-2 rounded-[3px] border border-line px-3 py-2 text-left font-mono text-[11px] hover:border-ink" onClick={() => { navigator.clipboard.writeText(sel.url); toast.success(t("copied")); }}><Copy size={12} /><span className="truncate">{sel.url}</span></button>
           <div><p className="text-xs font-medium">{t("usedIn")}</p>{sel.usedIn.length ? <ul className="mt-1 space-y-0.5 text-xs text-muted">{sel.usedIn.map((u) => <li key={u}>• {u}</li>)}</ul> : <p className="text-xs text-muted">{t("notUsed")}</p>}</div>
-          <button className="flex items-center gap-2 text-sm text-sale" onClick={async () => { if (!(await confirmDialog({ title: `${t("delete")} ${sel.name}?`, body: sel.usedIn.length ? t("inUseWarn") : t("cannotUndo"), danger: true }))) return; const r = await deleteMedia(sel.id); if (r.ok) { toast.success(t("delete")); setSel(null); router.refresh(); } else toast.error(r.error); }}><Trash2 size={14} />{t("delete")}</button>
+          {sel.usedIn.length ? <p className="flex items-start gap-2 text-xs text-muted"><Trash2 size={14} className="mt-0.5 shrink-0" />{t("inUseWarn")}</p> : <button className="flex items-center gap-2 text-sm text-sale" onClick={async () => { if (!(await confirmDialog({ title: `${t("delete")} ${sel.name}?`, body: t("cannotUndo"), danger: true }))) return; const r = await deleteMedia(sel.id); if (r.ok) { toast.success(t("delete")); setSel(null); router.refresh(); } else toast.error(r.error); }}><Trash2 size={14} />{t("delete")}</button>}
         </aside>}
       </div>
     </div>
